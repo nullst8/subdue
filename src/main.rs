@@ -1,8 +1,10 @@
 mod resolver;
+mod sources;
 mod wildcard;
 
 use resolver::resolve_all;
-use std::fs;
+use sources::Source;
+use sources::bruteforce::BruteforceSource;
 use std::time::Instant;
 use wildcard::detect_wildcard;
 
@@ -17,16 +19,15 @@ async fn main() -> anyhow::Result<()> {
         println!("!! Wildcard DNS detected on {TARGET_DOMAIN}\nfiltering fake hits...");
     }
 
-    let wordlist = fs::read_to_string(WORDLIST_PATH)?;
+    let source = BruteforceSource::new(WORDLIST_PATH);
+    let candidates = source.candidates(TARGET_DOMAIN).await?;
 
-    let candidates: Vec<String> = wordlist
-        .lines()
-        .map(|word| word.trim())
-        .filter(|word| !word.is_empty())
-        .map(|word| format!("{word}.{TARGET_DOMAIN}"))
-        .collect();
+    println!(
+        "[{}] loaded {} candidates for {TARGET_DOMAIN}",
+        source.name(),
+        candidates.len()
+    );
 
-    println!("loaded {} candidates for {TARGET_DOMAIN}", candidates.len());
     let start = Instant::now();
     let results = resolve_all(candidates, CONCURRENCY).await?;
     let elapsed = start.elapsed();
