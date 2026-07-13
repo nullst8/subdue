@@ -19,7 +19,7 @@ pub struct JsonReport {
     pub total_resolved: usize,
     pub filtered_as_wildcard: usize,
     pub elapsed_ms: u128,
-    pub hits: Vec<JsonHost>,
+    hits: Vec<JsonHost>,
 }
 
 #[derive(Serialize)]
