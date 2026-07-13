@@ -1,10 +1,12 @@
 mod cli;
+mod output;
 mod resolver;
 mod sources;
 mod wildcard;
 
 use clap::Parser;
 use cli::Cli;
+use output::ScanReport;
 use resolver::resolve_all;
 use sources::Source;
 use sources::bruteforce::BruteforceSource;
@@ -18,12 +20,6 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
 
     let wildcard_filter = detect_wildcard(&cli.domain).await?;
-    if wildcard_filter.detected() {
-        println!(
-            "!! Wildcard DNS detected on {}\nfiltering fake hits...",
-            cli.domain
-        );
-    }
 
     let mut sources: Vec<Box<dyn Source>> = vec![Box::new(CrtshSource::new())];
 
@@ -38,13 +34,6 @@ async fn main() -> anyhow::Result<()> {
     for source in &sources {
         match source.candidates(&cli.domain).await {
             Ok(candidates) => {
-                println!(
-                    "[{}] loaded {} candidates for {}",
-                    source.name(),
-                    candidates.len(),
-                    cli.domain
-                );
-
                 all_candidates.extend(candidates);
             }
             Err(e) => {
@@ -54,11 +43,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let candidates: Vec<String> = all_candidates.into_iter().collect();
-    println!(
-        "combined: {} unique candidates for {}",
-        candidates.len(),
-        cli.domain
-    );
+    let cand_found = candidates.len();
 
     let start = Instant::now();
     let results = resolve_all(candidates, cli.concurrency).await?;
@@ -73,14 +58,17 @@ async fn main() -> anyhow::Result<()> {
 
     let wild_count = total - real_hits.len();
 
-    println!(
-        "found {} live subdomain(s) in {:.2?} ({wild_count} IP addresses filtered as wildcards)",
-        real_hits.len(),
-        elapsed
-    );
-    for host in &real_hits {
-        println!("{} -> {:?}", host.name, host.ips);
-    }
+    let report = ScanReport {
+        domain: cli.domain.clone(),
+        wildcard_detected: wildcard_filter.detected(),
+        candidates_found: cand_found,
+        total_resolved: total,
+        filtered_as_wildcard: wild_count,
+        elapsed,
+        hits: real_hits,
+    };
+
+    report.print(cli.json);
 
     Ok(())
 }

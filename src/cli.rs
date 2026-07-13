@@ -19,4 +19,8 @@ pub struct Cli {
     /// skip bruteforce enumeration
     #[arg(long, default_value_t = false)]
     pub passive_only: bool,
+
+    /// output result as json
+    #[arg(long, default_value_t = false)]
+    pub json: bool,
 }
