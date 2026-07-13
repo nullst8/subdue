@@ -1,7 +1,10 @@
+mod cli;
 mod resolver;
 mod sources;
 mod wildcard;
 
+use clap::Parser;
+use cli::Cli;
 use resolver::resolve_all;
 use sources::Source;
 use sources::bruteforce::BruteforceSource;
@@ -10,31 +13,36 @@ use std::collections::HashSet;
 use std::time::Instant;
 use wildcard::detect_wildcard;
 
-const TARGET_DOMAIN: &str = "slack.com";
-const WORDLIST_PATH: &str = "wordlists/common.txt";
-const CONCURRENCY: usize = 200;
-
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let wildcard_filter = detect_wildcard(TARGET_DOMAIN).await?;
+    let cli = Cli::parse();
+
+    let wildcard_filter = detect_wildcard(&cli.domain).await?;
     if wildcard_filter.detected() {
-        println!("!! Wildcard DNS detected on {TARGET_DOMAIN}\nfiltering fake hits...");
+        println!(
+            "!! Wildcard DNS detected on {}\nfiltering fake hits...",
+            cli.domain
+        );
     }
 
-    let sources: Vec<Box<dyn Source>> = vec![
-        Box::new(BruteforceSource::new(WORDLIST_PATH)),
-        Box::new(CrtshSource::new()),
-    ];
+    let mut sources: Vec<Box<dyn Source>> = vec![Box::new(CrtshSource::new())];
+
+    if !cli.passive_only {
+        sources.push(Box::new(BruteforceSource::new(
+            cli.wordlist.as_ref().expect("wordlist required"),
+        )));
+    }
 
     let mut all_candidates: HashSet<String> = HashSet::new();
 
     for source in &sources {
-        match source.candidates(TARGET_DOMAIN).await {
+        match source.candidates(&cli.domain).await {
             Ok(candidates) => {
                 println!(
-                    "[{}] loaded {} candidates for {TARGET_DOMAIN}",
+                    "[{}] loaded {} candidates for {}",
                     source.name(),
-                    candidates.len()
+                    candidates.len(),
+                    cli.domain
                 );
 
                 all_candidates.extend(candidates);
@@ -47,12 +55,13 @@ async fn main() -> anyhow::Result<()> {
 
     let candidates: Vec<String> = all_candidates.into_iter().collect();
     println!(
-        "combined: {} unique candidates for {TARGET_DOMAIN}",
-        candidates.len()
+        "combined: {} unique candidates for {}",
+        candidates.len(),
+        cli.domain
     );
 
     let start = Instant::now();
-    let results = resolve_all(candidates, CONCURRENCY).await?;
+    let results = resolve_all(candidates, cli.concurrency).await?;
     let elapsed = start.elapsed();
 
     let total = results.len();
