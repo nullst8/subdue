@@ -12,17 +12,23 @@ pub struct ResolvedHost {
     pub ips: Vec<IpAddr>,
 }
 
+pub type DnsResolver = Resolver<TokioRuntimeProvider>;
+
+pub fn build_resolver() -> anyhow::Result<Arc<DnsResolver>> {
+    let resolver = Resolver::builder_with_config(
+        ResolverConfig::udp_and_tcp(&CLOUDFLARE),
+        TokioRuntimeProvider::default(),
+    )
+    .build()?;
+
+    Ok(Arc::new(resolver))
+}
+
 pub async fn resolve_all(
     candidates: Vec<String>,
     concurrency: usize,
 ) -> anyhow::Result<Vec<ResolvedHost>> {
-    let resolver = Arc::new(
-        Resolver::builder_with_config(
-            ResolverConfig::udp_and_tcp(&CLOUDFLARE),
-            TokioRuntimeProvider::default(),
-        )
-        .build()?,
-    );
+    let resolver = build_resolver()?;
 
     let semaphore = Arc::new(Semaphore::new(concurrency));
     let mut tasks = JoinSet::new();
