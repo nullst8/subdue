@@ -5,6 +5,8 @@ mod wildcard;
 use resolver::resolve_all;
 use sources::Source;
 use sources::bruteforce::BruteforceSource;
+use sources::crtsh::CrtshSource;
+use std::collections::HashSet;
 use std::time::Instant;
 use wildcard::detect_wildcard;
 
@@ -19,12 +21,33 @@ async fn main() -> anyhow::Result<()> {
         println!("!! Wildcard DNS detected on {TARGET_DOMAIN}\nfiltering fake hits...");
     }
 
-    let source = BruteforceSource::new(WORDLIST_PATH);
-    let candidates = source.candidates(TARGET_DOMAIN).await?;
+    let sources: Vec<Box<dyn Source>> = vec![
+        Box::new(BruteforceSource::new(WORDLIST_PATH)),
+        Box::new(CrtshSource::new()),
+    ];
 
+    let mut all_candidates: HashSet<String> = HashSet::new();
+
+    for source in &sources {
+        match source.candidates(TARGET_DOMAIN).await {
+            Ok(candidates) => {
+                println!(
+                    "[{}] loaded {} candidates for {TARGET_DOMAIN}",
+                    source.name(),
+                    candidates.len()
+                );
+
+                all_candidates.extend(candidates);
+            }
+            Err(e) => {
+                eprintln!("[{}] failed: {e}", source.name());
+            }
+        }
+    }
+
+    let candidates: Vec<String> = all_candidates.into_iter().collect();
     println!(
-        "[{}] loaded {} candidates for {TARGET_DOMAIN}",
-        source.name(),
+        "combined: {} unique candidates for {TARGET_DOMAIN}",
         candidates.len()
     );
 

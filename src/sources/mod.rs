@@ -1,4 +1,5 @@
 pub mod bruteforce;
+pub mod crtsh;
 
 use async_trait::async_trait;
 
